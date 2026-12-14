@@ -1,7 +1,8 @@
 /**
- * Lo que hace el fondo de la extensión con el aviso de guardar (guardar.ts):
- * apuntar por pestaña lo que envías, preguntar a CLAC si ya lo tiene y
- * guardarlo cuando lo confirmas.
+ * Lo que hace el fondo de la extensión con lo que piden los guiones de las
+ * páginas para guardar (guardar.ts) y rellenar al cargar (rellenar.ts):
+ * apuntar por pestaña lo que envías, preguntar a CLAC si ya lo tiene,
+ * guardarlo cuando lo confirmas, y pedirle las cuentas de la web.
  *
  * Va aparte del fondo para poder probarlo en Node con una caja de verdad: el
  * almacén y el puente con CLAC se le dan hechos. En la extensión, el almacén es
@@ -12,9 +13,9 @@
  * navegador (`sender.origin`), nunca la página.
  */
 import type { RespuestaFondo } from './llave-comun'
-import type { Pendiente } from './guardar-comun'
+import type { ListaRellenar, Pendiente } from './guardar-comun'
 import { dominioBase, dominioDe } from '@shared/webs'
-import type { EstadoNavegador, Peticion, QuePropuesta, Respuesta, ResultadoGuardar } from '@shared/navegador'
+import type { CuentaWeb, EstadoNavegador, Peticion, QuePropuesta, Respuesta, ResultadoGuardar } from '@shared/navegador'
 
 // Repartido por cada rama de la unión: si no, se quedaría en lo común a todas.
 type SinId<T> = T extends unknown ? Omit<T, 'id'> : never
@@ -50,6 +51,7 @@ const claveUsuario = (pestana: number): string => `usuario:${pestana}`
 export function crearGuardado(a: Almacen): {
   atender: (tipo: string, mensaje: Record<string, unknown>, pestana: number, origen: string) => Promise<RespuestaFondo>
   olvidarPestana: (pestana: number) => Promise<void>
+  rellenar: (tipo: string, mensaje: Record<string, unknown>, origen: string) => Promise<RespuestaFondo>
 } {
   async function leerSesion<T>(clave: string): Promise<T | null> {
     const v = (await a.leer(clave)) as (T & { hasta: number }) | undefined
@@ -114,8 +116,27 @@ export function crearGuardado(a: Almacen): {
     return { ok: false, error: 'No sé qué es eso.' }
   }
 
+  /** Rellenar al cargar: las cuentas de esta web y, de la elegida, sus credenciales. */
+  async function rellenar(tipo: string, mensaje: Record<string, unknown>, origen: string): Promise<RespuestaFondo> {
+    let r: Respuesta
+    if (tipo === 'rellenarLista') {
+      r = await a.pedirAClac({ tipo: 'rellenarLista', origen })
+      if (!r.ok) return { ok: false, error: r.error ?? 'CLAC no contesta.' }
+      const cuentas = r.datos as CuentaWeb[]
+      if (cuentas.length < 2) return { ok: true, datos: { cuentas, tema: 'system', paleta: 'grafito' } satisfies ListaRellenar }
+      // Con varias sale el aviso para elegir, que se pinta con los colores de CLAC.
+      const e = (await a.pedirAClac({ tipo: 'estado' })).datos as EstadoNavegador | undefined
+      return { ok: true, datos: { cuentas, tema: e?.tema ?? 'system', paleta: e?.paleta ?? 'grafito' } satisfies ListaRellenar }
+    } else if (tipo === 'rellenarDe' && typeof mensaje.elementoId === 'string') {
+      r = await a.pedirAClac({ tipo: 'rellenarDe', origen, elementoId: mensaje.elementoId })
+    } else return { ok: false, error: 'No sé qué es eso.' }
+    // Con CLAC cerrada o bloqueada, la página se queda como estaba, sin aviso.
+    return r.ok ? { ok: true, datos: r.datos } : { ok: false, error: r.error ?? 'CLAC no contesta.' }
+  }
+
   return {
     atender,
+    rellenar,
     olvidarPestana: (pestana) => a.quitar([claveCapturado(pestana), claveUsuario(pestana)])
   }
 }

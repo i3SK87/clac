@@ -13,7 +13,7 @@ import type { CajaFuerte } from '../boveda/boveda'
 import type { Ajustes, ElementoLista, EstadoSesion } from '@shared/tipos'
 import { ErrorLlave, rpIdDe } from '@shared/llaves'
 import { crearLlave, firmarLlave, llavesParaWeb } from './llaves'
-import type { Credenciales, ElementoNavegador, EstadoLlaves, EstadoNavegador, Peticion, QuePropuesta, Respuesta, ResultadoGuardar } from '@shared/navegador'
+import type { Credenciales, CuentaWeb, ElementoNavegador, EstadoLlaves, EstadoNavegador, Peticion, QuePropuesta, Respuesta, ResultadoGuardar } from '@shared/navegador'
 
 export interface Piezas {
   caja: () => CajaFuerte
@@ -139,6 +139,27 @@ export function proponerGuardar(caja: CajaFuerte, origen: string, usuario: strin
   return mismo ? 'cambiada' : 'nueva'
 }
 
+/** Los inicios de sesión de la web de `origen` que tienen contraseña: lo que se puede rellenar al cargar. */
+export function cuentasDeWeb(caja: CajaFuerte, origen: string): CuentaWeb[] {
+  const base = dominioBase(origen)
+  if (!base) return []
+  return caja
+    .listar()
+    .filter((e) => e.estado === 'activo' && e.categoria === 'login' && e.webs.some((w) => dominioBase(w) === base))
+    .map((e) => caja.obtener(e.id))
+    .filter((e) => contrasenaDe(e) !== '')
+    .sort((a, b) => b.usos - a.usos || a.titulo.localeCompare(b.titulo, 'es'))
+    .map((e) => ({ id: e.id, titulo: e.titulo, usuario: usuarioDe(e) }))
+}
+
+/** Las credenciales para rellenar, solo si el elemento es de la web que las pide. */
+export async function credencialesParaWeb(caja: CajaFuerte, origen: string, id: string): Promise<Credenciales> {
+  if (!cuentasDeWeb(caja, origen).some((c) => c.id === id)) throw new Error('Ese elemento no es de esta web.')
+  const c = await credencialesDe(caja, id)
+  // Al cargar la página no se rellena el código de un solo uso.
+  return { ...c, codigo: null }
+}
+
 export async function atender(p: Peticion, piezas: Piezas): Promise<Respuesta> {
   try {
     const datos = await responder(p, piezas)
@@ -215,6 +236,10 @@ async function responder(p: Peticion, piezas: Piezas): Promise<unknown> {
       piezas.alCambiar()
       return r
     }
+    case 'rellenarLista':
+      return cuentasDeWeb(caja, p.origen)
+    case 'rellenarDe':
+      return credencialesParaWeb(caja, p.origen, p.elementoId)
     case 'propuesta':
       return proponerGuardar(caja, p.origen, p.usuario, p.contrasena)
     case 'guardarWeb': {

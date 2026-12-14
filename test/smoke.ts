@@ -759,6 +759,20 @@ async function main(): Promise<void> {
     check('sin contraseña no se guarda nada', !sinPw.ok)
     equal('cada guardado avisa a la ventana, y el fallido no', cambios, 2)
 
+    // Rellenar al cargar: solo lo de la web que lo pide.
+    const cuentasMail = await atender({ id: 30, tipo: 'rellenarLista', origen: 'https://accounts.google.com' }, piezas)
+    const deGoogle = cuentasMail.datos as Array<{ id: string; usuario: string }>
+    check('rellenar al cargar ofrece las cuentas de esa web', deGoogle.length === 1 && deGoogle[0].id === g.id, JSON.stringify(deGoogle))
+    check('sin contraseñas en la lista', !JSON.stringify(deGoogle).includes('Pw-'))
+    const deSuWeb = await atender({ id: 31, tipo: 'rellenarDe', origen: 'https://accounts.google.com', elementoId: g.id }, piezas)
+    equal('y da las credenciales de su web', (deSuWeb.datos as { contrasena: string }).contrasena, 'Pw-google-1')
+    const deOtra = await atender({ id: 32, tipo: 'rellenarDe', origen: 'https://malvada.es', elementoId: g.id }, piezas)
+    check('pero a otra web no se las da', !deOtra.ok && !JSON.stringify(deOtra).includes('Pw-google-1'), JSON.stringify(deOtra))
+    const sinNada = await atender({ id: 33, tipo: 'rellenarLista', origen: 'https://malvada.es' }, piezas)
+    equal('una web sin cuentas no recibe ninguna', (sinNada.datos as unknown[]).length, 0)
+    const conCodigoAlCargar = await atender({ id: 34, tipo: 'rellenarDe', origen: 'https://github.com', elementoId: conCodigo.id }, piezas)
+    check('al cargar no se rellena el código de un solo uso', conCodigoAlCargar.ok && (conCodigoAlCargar.datos as { codigo: string | null }).codigo === null, JSON.stringify(conCodigoAlCargar.ok))
+
     caja.bloquear()
     estado = 'bloqueada'
     const bloqueada = await atender({ id: 11, tipo: 'buscar', url: 'https://google.com', consulta: '' }, piezas)

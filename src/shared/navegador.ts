@@ -28,6 +28,13 @@ export type Peticion =
    * dice el navegador, nunca la página.
    */
   | { id: number; tipo: 'propuesta'; origen: string; usuario: string; contrasena: string }
+  /**
+   * Rellenar al cargar una página: las cuentas de esa web (sin contraseñas) y,
+   * de la que toque, sus credenciales. Como en `propuesta`, el origen lo pone el
+   * fondo de la extensión, y CLAC solo da lo que es de ese dominio.
+   */
+  | { id: number; tipo: 'rellenarLista'; origen: string }
+  | { id: number; tipo: 'rellenarDe'; origen: string; elementoId: string }
   /** Guardar eso mismo, después de que lo confirmes en el aviso de la página. */
   | { id: number; tipo: 'guardarWeb'; origen: string; usuario: string; contrasena: string }
   | { id: number; tipo: 'abrirElemento'; elementoId: string }
@@ -79,6 +86,13 @@ export interface Credenciales {
 
 /** Lo que CLAC haría con un formulario enviado: guardarlo, cambiar la contraseña o nada. */
 export type QuePropuesta = 'nueva' | 'cambiada' | 'igual'
+
+/** Una cuenta de la web en la que estás, para rellenar al cargar. */
+export interface CuentaWeb {
+  id: string
+  titulo: string
+  usuario: string
+}
 
 export interface ResultadoGuardar {
   accion: 'creado' | 'actualizado'

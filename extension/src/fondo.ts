@@ -11,17 +11,19 @@
  *
  * 2. **Pasa a CLAC lo que piden esos guiones, con el origen puesto por él.** El
  *    origen lo dice el navegador (`sender.origin`), nunca la página: es lo que
- *    impide que una web pida las llaves de otra. Y solo se dejan pasar las
- *    cuatro peticiones de las llaves: desde una web no se pueden pedir ni la
- *    lista de la caja ni las contraseñas de nada.
+ *    impide que una web pida las llaves o las contraseñas de otra. Desde una web
+ *    no se puede pedir la lista de la caja: solo las llaves y, para rellenar al
+ *    cargar, las cuentas de esa misma web.
  *
- * 3. **Se adelanta al navegador al guardar contraseñas.** Con el mismo permiso,
- *    apaga «Ofrecer guardar contraseñas» del navegador (`chrome.privacy`; al
- *    quitar el permiso o la extensión, el navegador lo recupera solo) y guarda
- *    por pestaña lo que envías en un formulario, para que el aviso de
- *    guardar.ts pregunte si lo quieres en CLAC. Eso vive en
+ * 3. **Se adelanta al navegador al guardar y al rellenar contraseñas.** Con el
+ *    mismo permiso, apaga «Ofrecer guardar contraseñas» del navegador
+ *    (`chrome.privacy`; al quitar el permiso o la extensión, el navegador lo
+ *    recupera solo). Guarda por pestaña lo que envías en un formulario, para que
+ *    el aviso de guardar.ts pregunte si lo quieres en CLAC; eso vive en
  *    `chrome.storage.session`: en memoria, nunca en el disco, y fuera del
- *    alcance de los guiones de las páginas.
+ *    alcance de los guiones de las páginas. Y le pide a CLAC las cuentas de la
+ *    web para que rellenar.ts rellene al cargar, siempre con el origen que dice
+ *    el navegador.
  */
 import { NOMBRE_ANFITRION, PETICIONES_DE_PAGINA, type Peticion, type Respuesta } from '@shared/navegador'
 import { ORIGENES, type RespuestaFondo } from './llave-comun'
@@ -42,6 +44,15 @@ const GUIONES: chrome.scripting.RegisteredContentScript[] = [
   {
     id: 'llave-aviso',
     js: ['llave-aviso.js'],
+    matches: ORIGENES,
+    world: 'ISOLATED',
+    runAt: 'document_start',
+    allFrames: false,
+    persistAcrossSessions: true
+  },
+  {
+    id: 'rellenar',
+    js: ['rellenar.js'],
     matches: ORIGENES,
     world: 'ISOLATED',
     runAt: 'document_start',
@@ -192,6 +203,9 @@ async function atender(mensaje: { tipo?: string } | undefined, quien: chrome.run
     return { ok: true }
   }
   if (!quien.tab || quien.frameId !== 0 || !quien.origin) return { ok: false, error: 'Esto no se pide desde ahí.' }
+  if (mensaje?.tipo === 'rellenarLista' || mensaje?.tipo === 'rellenarDe') {
+    return guardado.rellenar(mensaje.tipo, mensaje as Record<string, unknown>, quien.origin)
+  }
   if (mensaje?.tipo?.startsWith('guardar') && quien.tab.id != null) {
     return guardado.atender(mensaje.tipo, mensaje as Record<string, unknown>, quien.tab.id, quien.origin)
   }

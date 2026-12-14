@@ -89,6 +89,7 @@ export function arrancarClac(carpeta: string): ClacDePrueba {
         }),
     pedir: async (mensaje, origen) => {
       const tipo = mensaje?.tipo ?? ''
+      if (tipo === 'rellenarLista' || tipo === 'rellenarDe') return { id: 0, ...(await guardado.rellenar(tipo, mensaje as Record<string, unknown>, origen)) }
       if (tipo.startsWith('guardar')) return { id: 0, ...(await guardado.atender(tipo, mensaje as Record<string, unknown>, 1, origen)) }
       if (!(PETICIONES_DE_PAGINA as readonly string[]).includes(tipo)) {
         return { id: 0, ok: false, error: 'Desde una página solo se pueden pedir las llaves de acceso.' }

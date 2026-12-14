@@ -141,6 +141,8 @@ const FORMULARIOS = {
       <input id="clave" name="password" type="password"><button type="button" id="ojo" aria-label="Mostrar">👁</button><br>
       <button id="enviar" type="submit">Iniciar sesión</button></form>`,
   '/dentro': '<h1>Ya estás dentro</h1>',
+  '/registro': `<form method="post" action="/dentro"><input id="usuario" type="email" autocomplete="username"><input id="clave" type="password" autocomplete="new-password"><button id="enviar">Crear cuenta</button></form>`,
+  '/tarde': `<div id="sitio"></div><script>setTimeout(() => { document.getElementById('sitio').innerHTML = '<form><input id="usuario" type="email" autocomplete="username"><input id="clave" type="password"><button>Entrar</button></form>' }, 1200)</script>`,
   '/paso1': `<form method="post" action="/paso2"><input id="usuario" name="identifier" type="text"><button id="enviar">Siguiente</button></form>`,
   '/paso2': `<form method="post" action="/dentro"><input id="clave" name="pass" type="password"><button id="enviar">Entrar</button></form>`,
   '/spa': `<div id="app"><input id="usuario" placeholder="Correo"><input id="clave" type="password"><div role="button" id="enviar" style="display:inline-block;padding:6px">Continuar</div></div>
@@ -376,10 +378,12 @@ app.whenReady().then(async () => {
 
   /* ---------- El aviso de guardar ---------- */
 
-  const irA = async (ruta) => {
-    await ventana.loadURL(base + ruta)
-    await espera(300)
+  // Se espera a que el relleno al cargar haya hecho lo suyo, para que no pise lo que escribe la prueba.
+  const irA = async (ruta, origen = base) => {
+    await ventana.loadURL(origen + ruta)
+    await espera(900)
   }
+  const valores = () => ejecutar(`({ usuario: document.getElementById('usuario')?.value ?? null, clave: document.getElementById('clave')?.value ?? null })`)
   const pulsarEnPagina = async (selector) => {
     const caja = await ejecutar(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
     const punto = { x: Math.round(caja.x), y: Math.round(caja.y) }
@@ -457,6 +461,45 @@ app.whenReady().then(async () => {
   await pulsar('Guardar')
   await espera(600)
   check('y guarda', deLaWeb().some((e) => e.usuario === 'carla@correo.es' && e.contrasena === 'Clave-de-carla-4'), JSON.stringify(deLaWeb()))
+
+  /* ---------- Rellenar al cargar ---------- */
+
+  console.log('\nRellenar al cargar, con dos cuentas de la web')
+  await irA('/acceso')
+  check('pregunta con qué cuenta entras', (await esperarBoton('carla@correo.es', 60)) !== null)
+  const textoElegir = await leerAviso()
+  check('y enseña las dos', /ana@correo\.es/.test(textoElegir || '') && /carla@correo\.es/.test(textoElegir || ''), String(textoElegir))
+  const antesDeElegir = await valores()
+  check('sin rellenar nada hasta que eliges', antesDeElegir.usuario === '' && antesDeElegir.clave === '', JSON.stringify(antesDeElegir))
+  await capturar('08-elegir-cuenta')
+  await pulsar('ana@correo.es')
+  await espera(500)
+  const conAna = await valores()
+  check('rellena la elegida', conAna.usuario === 'ana@correo.es' && conAna.clave === 'Segunda-clave-2', JSON.stringify(conAna))
+  equal('y el aviso se va', await leerAviso(), null)
+
+  console.log('\nCon una sola cuenta de la web')
+  const otraWeb = base.replace('localhost', '127.0.0.1')
+  await irA('/acceso', otraWeb)
+  const vacio = await valores()
+  check('en una web sin cuentas no rellena nada', vacio.usuario === '' && vacio.clave === '', JSON.stringify(vacio))
+  await rellenar('dani@correo.es', 'Clave-de-dani-5')
+  await pulsarEnPagina('#enviar')
+  await esperarBoton('Guardar', 80)
+  await pulsar('Guardar')
+  await espera(600)
+  await irA('/acceso', otraWeb)
+  const conDani = await valores()
+  check('rellena sola, sin preguntar', conDani.usuario === 'dani@correo.es' && conDani.clave === 'Clave-de-dani-5', JSON.stringify(conDani))
+  equal('sin ningún aviso', await leerAviso(), null)
+  check('y no se queda con el foco', await ejecutar('document.activeElement === document.body'))
+  await irA('/tarde', otraWeb)
+  await espera(1200)
+  const tarde = await valores()
+  check('también el formulario que la web pinta después', tarde.usuario === 'dani@correo.es' && tarde.clave === 'Clave-de-dani-5', JSON.stringify(tarde))
+  await irA('/registro', otraWeb)
+  const deRegistro = await valores()
+  check('no toca un formulario de crear cuenta', deRegistro.usuario === '' && deRegistro.clave === '', JSON.stringify(deRegistro))
 
   console.log(`\nCapturas del aviso en ${capturas}`)
   console.log(`\n${bien} bien, ${mal} mal`)

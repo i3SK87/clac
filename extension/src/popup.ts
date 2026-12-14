@@ -588,12 +588,12 @@ function interruptorLlaves(): HTMLElement {
     'label',
     { className: 'checkbox ext-llaves' },
     casilla,
-    h('span', { className: 'checkbox-text' }, 'Llaves de acceso y guardar contraseñas en las webs', nota)
+    h('span', { className: 'checkbox-text' }, 'Llaves de acceso, guardar y rellenar contraseñas en las webs', nota)
   )
   const contar = (puesto: boolean): void => {
     casilla.checked = puesto
     nota.textContent = puesto
-      ? 'CLAC contesta cuando una web pide una llave y pregunta si guardar lo que escribes al entrar; el navegador deja de ofrecerlo. Las pestañas que ya tuvieras abiertas, recárgalas.'
+      ? 'CLAC contesta cuando una web pide una llave, rellena tu cuenta al cargar la página y pregunta si guardar lo que escribes al entrar; el navegador deja de ofrecerlo. Las pestañas que ya tuvieras abiertas, recárgalas.'
       : 'Hay que dejar a la extensión entrar en las webs.'
   }
   void chrome.permissions.contains({ origins: ORIGENES }).then(contar)
