@@ -580,9 +580,9 @@ async function main(): Promise<void> {
     equal('y Bitwarden CSV se reconoce', leerExportacion(csv).formato, 'bitwarden-csv')
 
     // Ajustes
-    equal('los ajustes nacen con los de fábrica', leerAjustes(caja.db).bloqueoMinutos, 10)
-    const aj = guardarAjustes(caja.db, { bloqueoMinutos: 9999, palette: 'ghost' })
-    equal('se acotan', aj.bloqueoMinutos, 240)
+    equal('los ajustes nacen con los de fábrica', leerAjustes(caja.db).portapapelesSegundos, 90)
+    const aj = guardarAjustes(caja.db, { portapapelesSegundos: 9999, palette: 'ghost' })
+    equal('se acotan', aj.portapapelesSegundos, 600)
     equal('y la paleta vale', leerAjustes(caja.db).palette, 'ghost')
     equal('una paleta inventada vuelve a Grafito', guardarAjustes(caja.db, { palette: 'nada' as never }).palette, 'grafito')
 

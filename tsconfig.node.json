@@ -1,5 +1,5 @@
 {
-  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*", "test/**/*"],
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*", "test/**/*", "extension/src/guardar-fondo.ts", "extension/src/guardar-comun.ts", "extension/src/llave-comun.ts"],
   "compilerOptions": {
     "composite": true,
     "target": "ES2022",

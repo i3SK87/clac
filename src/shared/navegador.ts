@@ -22,6 +22,14 @@ export type Peticion =
   /** Una contraseña recién generada: que la copie CLAC, fuera del historial de Win+V. */
   | { id: number; tipo: 'copiarTexto'; texto: string }
   | { id: number; tipo: 'guardar'; url: string; titulo: string; usuario: string; contrasena: string }
+  /**
+   * Lo escrito en un formulario de una web al enviarlo: si CLAC ya lo tiene, o
+   * qué habría que hacer. El origen lo pone el fondo de la extensión con lo que
+   * dice el navegador, nunca la página.
+   */
+  | { id: number; tipo: 'propuesta'; origen: string; usuario: string; contrasena: string }
+  /** Guardar eso mismo, después de que lo confirmes en el aviso de la página. */
+  | { id: number; tipo: 'guardarWeb'; origen: string; usuario: string; contrasena: string }
   | { id: number; tipo: 'abrirElemento'; elementoId: string }
   | { id: number; tipo: 'abrirApp' }
   /* Las llaves de acceso: ver más abajo. */
@@ -68,6 +76,9 @@ export interface Credenciales {
   codigo: string | null
   webs: string[]
 }
+
+/** Lo que CLAC haría con un formulario enviado: guardarlo, cambiar la contraseña o nada. */
+export type QuePropuesta = 'nueva' | 'cambiada' | 'igual'
 
 export interface ResultadoGuardar {
   accion: 'creado' | 'actualizado'

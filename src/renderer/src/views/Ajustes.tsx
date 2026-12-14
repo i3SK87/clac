@@ -15,7 +15,6 @@ import { PedirContrasena } from '../components/PedirContrasena'
 import { Medidor } from '../components/piezas'
 import { ConfirmarReinicio, contarActualizacion, useActualizacion } from '../components/Actualizacion'
 
-const MINUTOS = [1, 2, 5, 10, 15, 30, 60, 0]
 const SEGUNDOS = [30, 60, 90, 120, 300, 0]
 
 /**
@@ -156,7 +155,7 @@ function AjusteHello(): ReactNode {
     disponible === undefined
       ? 'Mirando si este equipo tiene Windows Hello…'
       : puede || ajustes.windowsHello
-        ? 'Cuando CLAC se bloquee, vuelves a entrar con el PIN de Windows, la huella o la cara. Al abrir CLAC, y cada catorce días, sigue pidiendo la contraseña maestra.'
+        ? 'CLAC se abre sola al encender el ordenador y solo se bloquea si la bloqueas tú. Entonces vuelves a entrar con el PIN de Windows, la huella o la cara.'
         : disponible === 'NotConfiguredForUser'
           ? 'Antes hay que configurarlo en Windows: Configuración ▸ Cuentas ▸ Opciones de inicio de sesión.'
           : 'Este equipo no puede usar Windows Hello ahora mismo.'
@@ -172,7 +171,7 @@ function AjusteHello(): ReactNode {
         setActivando(true)
         api.hello
           .activar()
-          .then(() => toast('Windows Hello, activado. Lo usarás la próxima vez que CLAC se bloquee.'))
+          .then(() => toast('Windows Hello, activado. Lo usarás la próxima vez que bloquees CLAC.'))
           .catch((e: unknown) => {
             if (mensajeDeError(e) !== 'Cancelado.') fail(e)
           })
@@ -201,34 +200,6 @@ export function VistaAjustes(): ReactNode {
           <h2>Seguridad</h2>
         </div>
         <div className="card-body col" style={{ gap: 14 }}>
-          <div className="ajuste-fila">
-            <div>
-              <strong>Bloquear tras un rato sin usar el ordenador</strong>
-              <p className="small muted">Cuenta el teclado y el ratón de todo el equipo, no solo de esta ventana.</p>
-            </div>
-            <select
-              className="select ajuste-select"
-              value={ajustes.bloqueoMinutos}
-              onChange={(e) => void cambiarAjustes({ bloqueoMinutos: Number(e.target.value) })}
-              aria-label="Minutos hasta bloquear"
-            >
-              {MINUTOS.map((m) => (
-                <option key={m} value={m}>
-                  {m === 0 ? 'Nunca' : m === 1 ? '1 minuto' : m === 60 ? '1 hora' : `${m} minutos`}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Checkbox
-            checked={ajustes.bloquearAlBloquearWindows}
-            onChange={(v) => void cambiarAjustes({ bloquearAlBloquearWindows: v })}
-            label="Bloquear al bloquear Windows (Win+L)"
-          />
-          <Checkbox
-            checked={ajustes.bloquearAlSuspender}
-            onChange={(v) => void cambiarAjustes({ bloquearAlSuspender: v })}
-            label="Bloquear al suspender el equipo"
-          />
           <AjusteHello />
           <div className="divider" />
           <div className="ajuste-fila">

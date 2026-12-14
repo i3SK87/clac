@@ -62,6 +62,7 @@ globalThis.chrome = {
   }
 }
 ;(0, eval)(readFileSync(compilado('llave-aviso.js'), 'utf8'))
+;(0, eval)(readFileSync(compilado('guardar.js'), 'utf8'))
 
 ipcRenderer.on('buscar', (_ev, texto) => {
   const botones = sombra && sombra.host.isConnected ? [...sombra.querySelectorAll('button')] : []

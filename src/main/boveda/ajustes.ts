@@ -2,7 +2,7 @@
  * Los ajustes de la aplicación, en claro dentro del mismo archivo.
  *
  * Van sin cifrar a propósito: el tema y la paleta hacen falta para pintar la
- * pantalla de desbloqueo, y los minutos del bloqueo, para bloquear. Ninguno
+ * pantalla de desbloqueo, y el de Windows Hello, para ofrecerlo en ella. Ninguno
  * dice nada de lo que hay dentro de la caja.
  */
 import type { DatabaseSync } from 'node:sqlite'
@@ -12,9 +12,6 @@ import type { Ajustes } from '@shared/tipos'
 export const AJUSTES_DE_FABRICA: Ajustes = {
   theme: 'system',
   palette: 'grafito',
-  bloqueoMinutos: 10,
-  bloquearAlSuspender: true,
-  bloquearAlBloquearWindows: true,
   portapapelesSegundos: 90,
   accesoRapido: true,
   autoTeclear: false,
@@ -63,9 +60,6 @@ function sanear(a: Ajustes): Ajustes {
   return {
     theme: a.theme === 'light' || a.theme === 'dark' ? a.theme : 'system',
     palette: esPaleta(a.palette) ? a.palette : f.palette,
-    bloqueoMinutos: entre(a.bloqueoMinutos, 0, 240, f.bloqueoMinutos),
-    bloquearAlSuspender: a.bloquearAlSuspender !== false,
-    bloquearAlBloquearWindows: a.bloquearAlBloquearWindows !== false,
     portapapelesSegundos: entre(a.portapapelesSegundos, 0, 600, f.portapapelesSegundos),
     accesoRapido: a.accesoRapido !== false,
     autoTeclear: a.autoTeclear === true,

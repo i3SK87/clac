@@ -2,7 +2,7 @@
  * Quien tiene la caja fuerte en la mano, y avisa a las ventanas cuando cambia.
  *
  * La caja es una sola, la usan dos ventanas —la principal y el acceso rápido—
- * y la bloquean tres cosas distintas (el botón, el atajo y el temporizador).
+ * y la bloquea solo quien está delante (el botón, la bandeja o el atajo).
  * Todas pasan por aquí, y aquí se decide qué ve cada una.
  */
 import { app, BrowserWindow } from 'electron'
@@ -15,7 +15,8 @@ import { guardarClaveLocal, leerClaveLocal } from './claveLocal'
 import { vaciarSiEsNuestro } from './portapapeles'
 import { registrar, registrarFallo } from './registro'
 import { pedirHello } from './ayudante'
-import { anotarMaestra, guardarClave, hayClave, marcarEsperando, motivoHello, olvidarClave, sacarClave } from './hello'
+import { marcarEsperando, motivoHello } from './hello'
+import { borrarClaveCuenta, guardarClaveCuenta, hayClaveCuenta, leerClaveCuenta } from './claveCuenta'
 import { leerClave, nuevaClaveSecreta, nuevoIdCuenta, formatearClave, type ClaveSecreta } from '@shared/claveSecreta'
 import type { Ajustes, EstadoSesion } from '@shared/tipos'
 
@@ -61,7 +62,6 @@ export function ajustes(): Ajustes {
 
 export function cambiarAjustes(cambios: Partial<Ajustes>): Ajustes {
   const nuevos = guardarAjustes(laCaja().db, cambios)
-  if (!nuevos.windowsHello) olvidarClave()
   avisar('ajustes:cambio', nuevos)
   return nuevos
 }
@@ -71,7 +71,7 @@ export function crearCaja(contrasena: string): string {
   const clave = nuevaClaveSecreta(nuevoIdCuenta())
   laCaja().crear(contrasena, clave)
   guardarClaveLocal(clave)
-  anotarMaestra()
+  recordarClaveCuenta()
   registrar('sesión', 'caja fuerte creada')
   cambio()
   return formatearClave(clave)
@@ -100,16 +100,49 @@ export function desbloquear(contrasena: string, claveEscrita?: string): void {
   }
   c.desbloquear(contrasena, clave.secreto)
   if (escrita) guardarClaveLocal(clave)
-  anotarMaestra()
-  olvidarClave()
+  recordarClaveCuenta()
   registrar('sesión', 'desbloqueada')
   cambio()
+}
+
+/** Deja guardada la clave de la caja recién abierta, para abrirse sola al arrancar. */
+function recordarClaveCuenta(): void {
+  const clave = laCaja().copiaClaveCuenta()
+  try {
+    guardarClaveCuenta(clave)
+  } catch (error) {
+    registrarFallo('guardar la clave de la cuenta', error)
+  } finally {
+    clave.fill(0)
+  }
+}
+
+/**
+ * Al arrancar, abre la caja con la clave guardada en este equipo, sin pedir
+ * nada. Si no hay clave, o ya no abre, se queda bloqueada como siempre.
+ */
+export function abrirSola(): void {
+  const c = laCaja()
+  if (!c.existe() || c.abierta()) return
+  const clave = leerClaveCuenta()
+  if (!clave) return
+  try {
+    c.desbloquearConClaveCuenta(clave)
+    registrar('sesión', 'abierta sola al arrancar')
+    cambio()
+  } catch (error) {
+    // Una copia restaurada de otra caja, o la clave dañada: vuelve la maestra.
+    borrarClaveCuenta()
+    registrarFallo('abrir sola al arrancar', error)
+  } finally {
+    clave.fill(0)
+  }
 }
 
 /** Si la próxima vez se podrá entrar con Windows Hello, para enseñar el botón. */
 export function estadoHelloSesion(): { activo: boolean; listo: boolean } {
   const activo = ajustes().windowsHello
-  return { activo, listo: activo && hayClave() }
+  return { activo, listo: activo && hayClaveCuenta() }
 }
 
 /**
@@ -128,18 +161,19 @@ export async function desbloquearConHello(ventana: bigint): Promise<void> {
   } finally {
     marcarEsperando(false)
   }
-  if (resultado === 'RetriesExhausted') olvidarClave()
   if (resultado !== 'Verified') throw new Error(motivoHello(resultado))
   // Mientras Windows preguntaba, se ha podido abrir con la contraseña.
   if (c.abierta()) return
-  const clave = sacarClave()
+  const clave = leerClaveCuenta()
   if (!clave) throw new Error('Esta vez hace falta la contraseña maestra.')
   try {
     c.desbloquearConClaveCuenta(clave)
+  } catch (error) {
+    borrarClaveCuenta()
+    throw error
   } finally {
     clave.fill(0)
   }
-  olvidarClave()
   registrar('sesión', 'desbloqueada con Windows Hello')
   cambio()
 }
@@ -147,8 +181,6 @@ export async function desbloquearConHello(ventana: bigint): Promise<void> {
 export function bloquear(motivo: string): void {
   const c = laCaja()
   if (!c.abierta()) return
-  // Para Windows Hello, la clave de la cuenta se queda en memoria y cifrada.
-  if (ajustes().windowsHello) guardarClave(c.copiaClaveCuenta())
   c.bloquear()
   // Lo copiado de la caja no se queda en el portapapeles con la caja cerrada.
   vaciarSiEsNuestro()
@@ -237,7 +269,6 @@ export function restaurarCopia(ruta: string, contrasena: string, claveEscrita: s
 
   const actual = join(carpeta, NOMBRE_ARCHIVO)
   const tenia = laCaja().existe()
-  olvidarClave()
   laCaja().cerrar()
   if (tenia && existsSync(actual)) {
     const dir = join(carpeta, 'copias')
@@ -250,7 +281,7 @@ export function restaurarCopia(ruta: string, contrasena: string, claveEscrita: s
   caja = new CajaFuerte(carpeta)
   guardarClaveLocal(leida.clave)
   caja.desbloquear(contrasena, leida.clave.secreto)
-  anotarMaestra()
+  recordarClaveCuenta()
   registrar('sesión', 'copia restaurada')
   cambio()
 }
@@ -263,7 +294,6 @@ export function cerrarServicio(): void {
   } catch {
     // Si la copia falla, no se impide salir.
   }
-  olvidarClave()
   caja?.cerrar()
   caja = null
 }

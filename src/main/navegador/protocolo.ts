@@ -13,7 +13,7 @@ import type { CajaFuerte } from '../boveda/boveda'
 import type { Ajustes, ElementoLista, EstadoSesion } from '@shared/tipos'
 import { ErrorLlave, rpIdDe } from '@shared/llaves'
 import { crearLlave, firmarLlave, llavesParaWeb } from './llaves'
-import type { Credenciales, ElementoNavegador, EstadoLlaves, EstadoNavegador, Peticion, Respuesta, ResultadoGuardar } from '@shared/navegador'
+import type { Credenciales, ElementoNavegador, EstadoLlaves, EstadoNavegador, Peticion, QuePropuesta, Respuesta, ResultadoGuardar } from '@shared/navegador'
 
 export interface Piezas {
   caja: () => CajaFuerte
@@ -123,6 +123,22 @@ export function guardarDesdeWeb(caja: CajaFuerte, url: string, titulo: string, u
   return { accion: 'creado', id: nuevo.id, titulo: nuevo.titulo }
 }
 
+/**
+ * Qué hacer con lo que se acaba de enviar en un formulario: nada si CLAC ya lo
+ * tiene igual, cambiar la contraseña si ese usuario ya estaba (lo mismo que
+ * haría `guardarDesdeWeb`) o guardarlo nuevo.
+ */
+export function proponerGuardar(caja: CajaFuerte, origen: string, usuario: string, contrasena: string): QuePropuesta {
+  const base = dominioBase(origen)
+  const deLaWeb = caja
+    .listar()
+    .filter((e) => e.estado === 'activo' && base !== '' && e.webs.some((w) => dominioBase(w) === base))
+    .map((e) => caja.obtener(e.id))
+  if (deLaWeb.some((e) => contrasenaDe(e) === contrasena && (!usuario || usuarioDe(e) === usuario))) return 'igual'
+  const mismo = deLaWeb.find((e) => e.categoria === 'login' && usuarioDe(e) === usuario)
+  return mismo ? 'cambiada' : 'nueva'
+}
+
 export async function atender(p: Peticion, piezas: Piezas): Promise<Respuesta> {
   try {
     const datos = await responder(p, piezas)
@@ -196,6 +212,13 @@ async function responder(p: Peticion, piezas: Piezas): Promise<unknown> {
       // Sin este aviso, lo guardado desde la web no salía en la ventana hasta
       // reiniciar CLAC: la caja lo tenía, pero la lista de la ventana era la de antes.
       const r = guardarDesdeWeb(caja, p.url, p.titulo, p.usuario, p.contrasena)
+      piezas.alCambiar()
+      return r
+    }
+    case 'propuesta':
+      return proponerGuardar(caja, p.origen, p.usuario, p.contrasena)
+    case 'guardarWeb': {
+      const r = guardarDesdeWeb(caja, p.origen, '', p.usuario, p.contrasena)
       piezas.alCambiar()
       return r
     }

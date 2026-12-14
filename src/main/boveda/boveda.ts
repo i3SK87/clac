@@ -204,7 +204,7 @@ export class CajaFuerte {
 
   /**
    * Abre con la clave de la cuenta ya en la mano, sin contraseña: es lo que
-   * hace Windows Hello con la que guardó al bloquearse. Si no es la de esta
+   * hace CLAC al arrancar, o Windows Hello, con la que guarda este equipo. Si no es la de esta
    * caja, no abre ninguna caja fuerte y lanza `ErrorContrasena`. Se queda con
    * una copia: la que recibe la puede borrar quien la ha dado.
    */

@@ -11,8 +11,9 @@
  * lo que pone ni tocar los botones, y solo se hace caso a las pulsaciones de
  * verdad (`isTrusted`), no a las que se inventa un guion.
  */
-import { PETICION, RESPUESTA, avisar, type PeticionPagina, type RespuestaFondo, type ResultadoPagina } from './llave-comun'
+import { PETICION, RESPUESTA, avisar, type PeticionPagina, type ResultadoPagina } from './llave-comun'
 import { h, icono, type Hijo } from './dibujar'
+import { FalloClac, abrirAviso, boton, estilos, pedir } from './aviso'
 import { dominioDe } from '@shared/webs'
 import type { EstadoLlaves, LlaveNavegador, RespuestaCrearLlave, RespuestaFirmarLlave } from '@shared/navegador'
 
@@ -23,59 +24,7 @@ declare const __ICONO_CLAC__: string
 type Sin<T> = T extends unknown ? Omit<T, 'id'> : never
 type Eleccion = Sin<ResultadoPagina>
 
-class FalloClac extends Error {
-  constructor(
-    mensaje: string,
-    public nombre?: string
-  ) {
-    super(mensaje)
-  }
-}
-
-/* ---------- Hablar con CLAC, por el service worker ---------- */
-
-function pedir<T>(mensaje: Record<string, unknown>): Promise<T> {
-  return new Promise((resolver, rechazar) => {
-    chrome.runtime.sendMessage(mensaje, (r: RespuestaFondo | undefined) => {
-      if (chrome.runtime.lastError || !r) return rechazar(new FalloClac(chrome.runtime.lastError?.message ?? 'CLAC no contesta.'))
-      if (!r.ok) return rechazar(new FalloClac(r.error ?? 'Algo ha fallado.', r.nombreError))
-      resolver(r.datos as T)
-    })
-  })
-}
-
-let hoja: string | null = null
-
-async function estilos(): Promise<string> {
-  if (hoja === null) hoja = await pedir<string>({ tipo: 'estilos' }).catch(() => '')
-  return hoja
-}
-
 /* ---------- El aviso ---------- */
-
-interface Aviso {
-  caja: HTMLElement
-  cerrar: () => void
-}
-
-function abrirAviso(css: string, estado: EstadoLlaves): Aviso {
-  const anfitrion = document.createElement('clac-llaves')
-  anfitrion.style.cssText = 'all: initial; position: fixed; top: 14px; right: 14px; z-index: 2147483647; display: block;'
-  const sombra = anfitrion.attachShadow({ mode: 'closed' })
-  const caja = h('div', {
-    className: 'aviso',
-    role: 'dialog',
-    'aria-modal': 'false',
-    'aria-label': 'CLAC, llaves de acceso',
-    'data-theme': estado.tema === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : estado.tema,
-    'data-palette': estado.paleta
-  })
-  const estilo = document.createElement('style')
-  estilo.textContent = css
-  sombra.append(estilo, caja)
-  document.documentElement.append(anfitrion)
-  return { caja, cerrar: () => anfitrion.remove() }
-}
 
 function cabecera(): HTMLElement {
   return h(
@@ -85,22 +34,6 @@ function cabecera(): HTMLElement {
     h('strong', {}, 'CLAC'),
     h('span', { className: 'aviso-web' }, dominioDe(location.href))
   )
-}
-
-function boton(texto: string, clase: string, alPulsar: () => void, dibujo?: Hijo): HTMLButtonElement {
-  return h(
-    'button',
-    {
-      type: 'button',
-      className: `btn ${clase}`,
-      onClick: (ev: Event) => {
-        if (!ev.isTrusted) return
-        alPulsar()
-      }
-    },
-    dibujo,
-    texto
-  ) as HTMLButtonElement
 }
 
 function fila(llave: LlaveNavegador, alPulsar: () => void): HTMLElement {
@@ -142,7 +75,7 @@ interface Mando {
 function preguntarAlUsuario(p: PeticionPagina & { que: 'crear' | 'entrar' }, inicial: EstadoLlaves, css: string, mando: Mando): Promise<Eleccion> {
   return new Promise((resolver) => {
     let estado = inicial
-    const { caja, cerrar } = abrirAviso(css, estado)
+    const { caja, cerrar } = abrirAviso(css, estado, 'CLAC, llaves de acceso')
     // Se vuelve a preguntar solo mientras está bloqueada: cada pregunta le hace
     // a CLAC descifrar la caja entera, y con ella abierta no hay nada que esperar.
     const reloj = window.setInterval(() => {

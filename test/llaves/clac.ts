@@ -12,6 +12,7 @@ import { atender, type Piezas } from '../../src/main/navegador/protocolo'
 import { nuevaClaveSecreta, nuevoIdCuenta } from '../../src/shared/claveSecreta'
 import { PETICIONES_DE_PAGINA, type Peticion, type Respuesta } from '../../src/shared/navegador'
 import type { EstadoSesion } from '../../src/shared/tipos'
+import { crearGuardado } from '../../extension/src/guardar-fondo'
 
 const MAESTRA = 'una contraseña bastante larga'
 
@@ -19,7 +20,7 @@ export interface ClacDePrueba {
   bloquear: () => void
   desbloquear: () => void
   /** Cuántos elementos tiene la caja, para mirarlo desde la prueba. */
-  elementos: () => Array<{ titulo: string; usuario: string; llaves: number }>
+  elementos: () => Array<{ titulo: string; usuario: string; contrasena: string; webs: string[]; llaves: number }>
   /** Lo que hace el service worker con lo que llega de una página. */
   pedir: (mensaje: { tipo?: string }, origen: string) => Promise<Respuesta>
   cerrar: () => void
@@ -51,6 +52,18 @@ export function arrancarClac(carpeta: string): ClacDePrueba {
     alCambiar: () => undefined
   }
 
+  // El fondo de la extensión con el aviso de guardar, con un almacén en memoria
+  // en vez de chrome.storage.session. Una sola pestaña: la ventana de la prueba.
+  const almacen = new Map<string, unknown>()
+  const guardado = crearGuardado({
+    leer: async (k) => almacen.get(k),
+    poner: async (k, v) => void almacen.set(k, v),
+    quitar: async (k) => {
+      for (const x of Array.isArray(k) ? k : [k]) almacen.delete(x)
+    },
+    pedirAClac: (p) => atender({ ...p, id: siguiente++ } as Peticion, piezas)
+  })
+
   return {
     bloquear: () => {
       caja.bloquear()
@@ -69,11 +82,14 @@ export function arrancarClac(carpeta: string): ClacDePrueba {
           return {
             titulo: e.titulo,
             usuario: detalle.secciones.flatMap((s) => s.campos).find((c) => c.clave === 'usuario')?.valor ?? '',
+            contrasena: detalle.secciones.flatMap((s) => s.campos).find((c) => c.clave === 'contrasena')?.valor ?? '',
+            webs: e.webs,
             llaves: detalle.secciones.flatMap((s) => s.campos).filter((c) => c.tipo === 'llave').length
           }
         }),
     pedir: async (mensaje, origen) => {
       const tipo = mensaje?.tipo ?? ''
+      if (tipo.startsWith('guardar')) return { id: 0, ...(await guardado.atender(tipo, mensaje as Record<string, unknown>, 1, origen)) }
       if (!(PETICIONES_DE_PAGINA as readonly string[]).includes(tipo)) {
         return { id: 0, ok: false, error: 'Desde una página solo se pueden pedir las llaves de acceso.' }
       }

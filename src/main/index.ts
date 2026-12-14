@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, nativeThem
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  abrirSola,
   ajustes,
   avisar,
   bloquear,
@@ -15,7 +16,6 @@ import {
   laCaja
 } from './servicio'
 import { registrarIpc } from './ipc'
-import { vigilarBloqueo } from './bloqueo'
 import { alternarAcceso, destruirAcceso, mostrarAccesoTeclear } from './acceso'
 import { aplicarArranque, arrancoOculta } from './autostart'
 import { pararAyudante, precalentar, traerVentana } from './ayudante'
@@ -267,6 +267,7 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId(APP_ID)
     try {
       iniciarServicio()
+      abrirSola()
     } catch (error) {
       registrarFallo('arranque', error)
       throw error
@@ -284,7 +285,6 @@ if (!app.requestSingleInstanceLock()) {
     construirMenu()
     crearBandeja()
     crearVentana()
-    vigilarBloqueo(ajustes, () => laCaja().abierta(), bloquear)
     // PowerShell tarda en arrancar en frío: se deja listo antes de la primera copia.
     setTimeout(precalentar, 3000)
     iniciarActualizaciones((estado) => avisar('actualizacion:cambio', estado), () => ajustes().buscarVersiones)

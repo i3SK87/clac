@@ -175,10 +175,6 @@ export type OrdenLista = 'titulo' | 'modificado' | 'usado'
 export interface Ajustes {
   theme: Tema
   palette: Paleta
-  /** Minutos sin tocar teclado ni ratón antes de bloquear. 0: nunca. */
-  bloqueoMinutos: number
-  bloquearAlSuspender: boolean
-  bloquearAlBloquearWindows: boolean
   /** Segundos hasta vaciar el portapapeles. 0: nunca. */
   portapapelesSegundos: number
   accesoRapido: boolean
@@ -191,7 +187,7 @@ export interface Ajustes {
   ultimaCopia: string | null
   /** La extensión del navegador puede hablar con CLAC. */
   navegador: boolean
-  /** Tras bloquearse, se puede volver a entrar con Windows Hello (ver main/hello.ts). */
+  /** Tras bloquearla a mano, se vuelve a entrar con Windows Hello (ver main/hello.ts). */
   windowsHello: boolean
   /** Al abrir, mirar en GitHub si hay versión nueva (ver main/actualizaciones.ts). */
   buscarVersiones: boolean

@@ -2,7 +2,7 @@
  * El fondo de la extensión: el único que habla con CLAC cuando lo que pide algo
  * es una página web.
  *
- * Hace dos cosas.
+ * Hace tres cosas.
  *
  * 1. **Pone y quita los guiones de las llaves de acceso.** Solo existen si has
  *    dado el permiso desde el candado; al quitarlo, se van. Se registran a mano
@@ -14,9 +14,18 @@
  *    impide que una web pida las llaves de otra. Y solo se dejan pasar las
  *    cuatro peticiones de las llaves: desde una web no se pueden pedir ni la
  *    lista de la caja ni las contraseñas de nada.
+ *
+ * 3. **Se adelanta al navegador al guardar contraseñas.** Con el mismo permiso,
+ *    apaga «Ofrecer guardar contraseñas» del navegador (`chrome.privacy`; al
+ *    quitar el permiso o la extensión, el navegador lo recupera solo) y guarda
+ *    por pestaña lo que envías en un formulario, para que el aviso de
+ *    guardar.ts pregunte si lo quieres en CLAC. Eso vive en
+ *    `chrome.storage.session`: en memoria, nunca en el disco, y fuera del
+ *    alcance de los guiones de las páginas.
  */
 import { NOMBRE_ANFITRION, PETICIONES_DE_PAGINA, type Peticion, type Respuesta } from '@shared/navegador'
 import { ORIGENES, type RespuestaFondo } from './llave-comun'
+import { crearGuardado } from './guardar-fondo'
 
 const GUIONES: chrome.scripting.RegisteredContentScript[] = [
   {
@@ -38,6 +47,15 @@ const GUIONES: chrome.scripting.RegisteredContentScript[] = [
     runAt: 'document_start',
     allFrames: false,
     persistAcrossSessions: true
+  },
+  {
+    id: 'guardar',
+    js: ['guardar.js'],
+    matches: ORIGENES,
+    world: 'ISOLATED',
+    runAt: 'document_start',
+    allFrames: false,
+    persistAcrossSessions: true
   }
 ]
 
@@ -48,6 +66,7 @@ async function sincronizar(): Promise<void> {
   try {
     if (!chrome.permissions) return
     const permiso = await chrome.permissions.contains({ origins: ORIGENES })
+    await tomarElMando(permiso)
     const puestos = await chrome.scripting.getRegisteredContentScripts()
     const hay = IDS.every((id) => puestos.some((g) => g.id === id))
     if (permiso && !hay) {
@@ -68,6 +87,27 @@ chrome.permissions?.onRemoved.addListener(() => void sincronizar())
 chrome.runtime.onInstalled.addListener(() => void sincronizar())
 chrome.runtime.onStartup.addListener(() => void sincronizar())
 void sincronizar()
+
+/**
+ * Con el permiso puesto, CLAC pregunta al guardar contraseñas y el navegador
+ * no: se le apaga «Ofrecer guardar contraseñas». Sin él, se le devuelve.
+ */
+async function tomarElMando(permiso: boolean): Promise<void> {
+  try {
+    const ajuste = chrome.privacy?.services?.passwordSavingEnabled
+    if (!ajuste) return
+    const ahora = await ajuste.get({})
+    if (permiso) {
+      if (ahora.levelOfControl === 'controllable_by_this_extension' || (ahora.levelOfControl === 'controlled_by_this_extension' && ahora.value)) {
+        await ajuste.set({ value: false })
+      }
+    } else if (ahora.levelOfControl === 'controlled_by_this_extension') {
+      await ajuste.clear({})
+    }
+  } catch (e) {
+    console.warn('CLAC: no se ha podido apagar el guardado de contraseñas del navegador', e)
+  }
+}
 
 /* ---------- El puente con CLAC ---------- */
 
@@ -125,6 +165,17 @@ function pedirAClac(peticion: Peticion): Promise<Respuesta> {
   })
 }
 
+/* ---------- Guardar lo que envías en un formulario ---------- */
+
+const guardado = crearGuardado({
+  leer: async (clave) => (await chrome.storage.session.get(clave))[clave],
+  poner: (clave, valor) => chrome.storage.session.set({ [clave]: valor }),
+  quitar: (claves) => chrome.storage.session.remove(claves),
+  pedirAClac: (p) => pedirAClac({ ...p, id: siguiente++ } as Peticion)
+})
+
+chrome.tabs?.onRemoved.addListener((pestana) => void guardado.olvidarPestana(pestana))
+
 /* ---------- Lo que llega de las páginas ---------- */
 
 async function atender(mensaje: { tipo?: string } | undefined, quien: chrome.runtime.MessageSender): Promise<RespuestaFondo> {
@@ -141,6 +192,9 @@ async function atender(mensaje: { tipo?: string } | undefined, quien: chrome.run
     return { ok: true }
   }
   if (!quien.tab || quien.frameId !== 0 || !quien.origin) return { ok: false, error: 'Esto no se pide desde ahí.' }
+  if (mensaje?.tipo?.startsWith('guardar') && quien.tab.id != null) {
+    return guardado.atender(mensaje.tipo, mensaje as Record<string, unknown>, quien.tab.id, quien.origin)
+  }
   if (!(PETICIONES_DE_PAGINA as readonly string[]).includes(mensaje?.tipo ?? '')) {
     return { ok: false, error: 'Desde una página solo se pueden pedir las llaves de acceso.' }
   }

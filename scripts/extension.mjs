@@ -62,7 +62,8 @@ await build({
     join(origen, 'src', 'popup.ts'),
     join(origen, 'src', 'fondo.ts'),
     join(origen, 'src', 'llave-pagina.ts'),
-    join(origen, 'src', 'llave-aviso.ts')
+    join(origen, 'src', 'llave-aviso.ts'),
+    join(origen, 'src', 'guardar.ts')
   ],
   bundle: true,
   format: 'iife',

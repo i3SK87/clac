@@ -149,8 +149,7 @@ export function Bloqueo({ sinClave }: { sinClave: boolean }): ReactNode {
         )}
         {hello.activo && !hello.listo && !sinClave && (
           <p className="puerta-nota">
-            Windows Hello vuelve a funcionar en cuanto entres con la contraseña maestra. Hace falta al abrir CLAC y cada
-            catorce días.
+            Windows Hello vuelve a funcionar en cuanto entres una vez con la contraseña maestra.
           </p>
         )}
         <button type="button" className="link puerta-olvido" onClick={() => setOlvido(true)}>

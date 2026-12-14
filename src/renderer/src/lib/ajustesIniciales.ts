@@ -4,9 +4,6 @@ import type { Ajustes } from '@shared/tipos'
 export const AJUSTES_INICIALES: Ajustes = {
   theme: 'system',
   palette: 'grafito',
-  bloqueoMinutos: 10,
-  bloquearAlSuspender: true,
-  bloquearAlBloquearWindows: true,
   portapapelesSegundos: 90,
   accesoRapido: true,
   autoTeclear: false,

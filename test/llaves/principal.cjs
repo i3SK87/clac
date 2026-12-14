@@ -134,6 +134,19 @@ function entrar(cuerpo) {
   return { ok: vale, motivo: vale ? '' : 'la firma no cuadra', usuario: cuerpo.usuario, verificado: !!(datos[32] & 0x04) }
 }
 
+/** Las páginas del aviso de guardar: formularios de entrar como los de cualquier web. */
+const FORMULARIOS = {
+  '/acceso': `<form method="post" action="/dentro">
+      <input id="usuario" name="email" type="email" autocomplete="username"><br>
+      <input id="clave" name="password" type="password"><button type="button" id="ojo" aria-label="Mostrar">👁</button><br>
+      <button id="enviar" type="submit">Iniciar sesión</button></form>`,
+  '/dentro': '<h1>Ya estás dentro</h1>',
+  '/paso1': `<form method="post" action="/paso2"><input id="usuario" name="identifier" type="text"><button id="enviar">Siguiente</button></form>`,
+  '/paso2': `<form method="post" action="/dentro"><input id="clave" name="pass" type="password"><button id="enviar">Entrar</button></form>`,
+  '/spa': `<div id="app"><input id="usuario" placeholder="Correo"><input id="clave" type="password"><div role="button" id="enviar" style="display:inline-block;padding:6px">Continuar</div></div>
+      <script>document.getElementById('enviar').addEventListener('click', () => { document.getElementById('app').textContent = 'Hola' })</script>`
+}
+
 function arrancarServidor() {
   const servidor = createServer((peticion, respuesta) => {
     const responder = (datos) => {
@@ -143,6 +156,11 @@ function arrancarServidor() {
     if (peticion.url === '/') {
       respuesta.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       return respuesta.end(readFileSync(join(__dirname, 'pagina.html')))
+    }
+    const formulario = FORMULARIOS[peticion.url.split('?')[0]]
+    if (formulario) {
+      respuesta.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      return respuesta.end(`<!doctype html><meta charset="utf-8"><title>Prueba</title><body style="font:16px sans-serif;padding:40px">${formulario}</body>`)
     }
     if (peticion.url === '/reto') {
       retoActual = randomBytes(32).toString('base64url')
@@ -355,6 +373,90 @@ app.whenReady().then(async () => {
   await pulsar('ana-trabajo')
   const r11 = await conDos
   check('entra con la que elijas', r11.ok && r11.valor.ok && r11.valor.usuario === 'CQkJCQ', JSON.stringify(r11))
+
+  /* ---------- El aviso de guardar ---------- */
+
+  const irA = async (ruta) => {
+    await ventana.loadURL(base + ruta)
+    await espera(300)
+  }
+  const pulsarEnPagina = async (selector) => {
+    const caja = await ejecutar(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`)
+    const punto = { x: Math.round(caja.x), y: Math.round(caja.y) }
+    ventana.webContents.sendInputEvent({ type: 'mouseMove', ...punto })
+    await espera(60)
+    ventana.webContents.sendInputEvent({ type: 'mouseDown', ...punto, button: 'left', clickCount: 1 })
+    ventana.webContents.sendInputEvent({ type: 'mouseUp', ...punto, button: 'left', clickCount: 1 })
+  }
+  const escribir = async (selector, texto) => {
+    await ejecutar(`document.querySelector('${selector}').focus()`)
+    await ventana.webContents.insertText(texto)
+  }
+  const rellenar = (usuario, clave) =>
+    ejecutar(`document.getElementById('usuario').value = ${JSON.stringify(usuario)}; document.getElementById('clave').value = ${JSON.stringify(clave)}`)
+  const deLaWeb = () => clac.elementos().filter((e) => e.llaves === 0)
+
+  console.log('\nGuardar una contraseña al entrar')
+  await irA('/acceso')
+  await rellenar('ana@correo.es', 'Primera-clave-1')
+  await pulsarEnPagina('#ojo')
+  await espera(1800)
+  equal('el ojo de «mostrar contraseña» no saca nada', await leerAviso(), null)
+  await pulsarEnPagina('#enviar')
+  check('tras entrar, sale «¿Guardar en CLAC?»', (await esperarBoton('Guardar', 80)) !== null)
+  const textoGuardar = await leerAviso()
+  check('dice de qué web y con qué usuario', /¿Guardar en CLAC\?/.test(textoGuardar || '') && /localhost/.test(textoGuardar || '') && /ana@correo\.es/.test(textoGuardar || ''), String(textoGuardar))
+  check('y la contraseña no aparece en el aviso', !/Primera-clave-1/.test(textoGuardar || ''))
+  await capturar('06-guardar')
+  await pulsar('Guardar')
+  await espera(600)
+  const tras1 = deLaWeb()
+  check('CLAC tiene el inicio de sesión', tras1.length === 1 && tras1[0].usuario === 'ana@correo.es' && tras1[0].contrasena === 'Primera-clave-1', JSON.stringify(tras1))
+  check('con la web de donde salió', tras1[0] && tras1[0].webs[0] === base, JSON.stringify(tras1[0] && tras1[0].webs))
+  check('y el aviso lo confirma', /Guardado en CLAC/.test((await leerAviso()) || ''))
+
+  console.log('\nVolver a entrar igual')
+  await irA('/acceso')
+  await rellenar('ana@correo.es', 'Primera-clave-1')
+  await pulsarEnPagina('#enviar')
+  await espera(2500)
+  equal('si CLAC ya lo tiene, no pregunta nada', await leerAviso(), null)
+
+  console.log('\nEntrar con otra contraseña')
+  await irA('/acceso')
+  await rellenar('ana@correo.es', 'Segunda-clave-2')
+  await pulsarEnPagina('#enviar')
+  check('pregunta si actualizar', (await esperarBoton('Actualizar', 80)) !== null)
+  await capturar('07-actualizar')
+  await pulsar('Actualizar')
+  await espera(600)
+  const tras2 = deLaWeb()
+  check('cambia la contraseña sin hacer otro elemento', tras2.length === 1 && tras2[0].contrasena === 'Segunda-clave-2', JSON.stringify(tras2))
+
+  console.log('\nUsuario en una pantalla y contraseña en otra')
+  await irA('/paso1')
+  await escribir('#usuario', 'bruno@correo.es')
+  await pulsarEnPagina('#enviar')
+  await espera(700)
+  await escribir('#clave', 'Clave-de-bruno-3')
+  await pulsarEnPagina('#enviar')
+  check('pregunta con el usuario de la pantalla anterior', (await esperarBoton('Guardar', 80)) !== null && /bruno@correo\.es/.test((await leerAviso()) || ''), String(await leerAviso()))
+  await pulsar('Ahora no')
+  await espera(400)
+  equal('«Ahora no» cierra el aviso', await leerAviso(), null)
+  equal('y no guarda nada', deLaWeb().length, 1)
+  await irA('/dentro')
+  await espera(1000)
+  equal('ni vuelve a salir en la página siguiente', await leerAviso(), null)
+
+  console.log('\nUna web que no cambia de página')
+  await irA('/spa')
+  await rellenar('carla@correo.es', 'Clave-de-carla-4')
+  await pulsarEnPagina('#enviar')
+  check('pregunta en la misma página', (await esperarBoton('Guardar', 80)) !== null)
+  await pulsar('Guardar')
+  await espera(600)
+  check('y guarda', deLaWeb().some((e) => e.usuario === 'carla@correo.es' && e.contrasena === 'Clave-de-carla-4'), JSON.stringify(deLaWeb()))
 
   console.log(`\nCapturas del aviso en ${capturas}`)
   console.log(`\n${bien} bien, ${mal} mal`)
